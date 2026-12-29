@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Générateur de punchlines de développeur</title>
+<meta name="description" content="Génère une punchline de développeur stylée et partage-la. Mini-projet construit avec l'IA — web-developpeur.com">
+<meta name="robots" content="noindex, follow">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+
+<!--
+  ============================================================================
+  GÉNÉRATEUR DE PUNCHLINES — un seul fichier : HTML + CSS + JS, zéro dépendance.
+  Le code se lit en 3 temps :
+    1. <style>  : l'apparence (la carte, les boutons, le responsive).
+    2. <body>   : la structure (ce que voit l'utilisateur).
+    3. <script> : la logique (choisir une phrase, copier, changer de langue).
+  ============================================================================
+-->
+
+<style>
+  /* Variables de couleur : définies une fois, réutilisées partout (DRY). */
+  :root {
+    --ink: #1a1d24;      /* texte principal */
+    --muted: #5a6270;    /* texte secondaire */
+    --accent: #267d42;   /* vert d'accent */
+    --border: #e2e6ea;
+    --radius: 18px;
+  }
+
+  /* box-sizing: la largeur inclut padding + bordure. Évite les surprises de mise en page. */
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+
+  /* Le body centre tout le contenu dans une colonne. */
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+    background: #f4f6f8;
+    color: var(--ink);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 32px 18px 48px;
+    line-height: 1.5;
+  }
+  .app { width: 100%; max-width: 560px; }
+  header { text-align: center; margin-bottom: 24px; }
+  h1 { font-size: 1.5rem; margin: 0 0 6px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); font-size: 0.95rem; margin: 0 0 18px; }
+
+  /* Le sélecteur de langue FR / EN. */
+  .lang-switch { display: inline-flex; border: 1.5px solid var(--border); border-radius: 999px; overflow: hidden; background: #fff; }
+  .lang-btn { border: 0; background: transparent; padding: 7px 18px; font: inherit; font-weight: 700; font-size: 0.8rem; color: var(--muted); cursor: pointer; }
+  .lang-btn[aria-pressed="true"] { background: var(--accent); color: #fff; }   /* le bouton actif est mis en vert */
+  .lang-btn:focus-visible { outline: 3px solid rgba(38,125,66,0.4); outline-offset: 2px; }
+
+  /* La carte qui affiche la punchline. */
+  .card {
+    position: relative;
+    border-radius: var(--radius);
+    color: #fff;
+    padding: 44px 34px;
+    min-height: 240px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-shadow: 0 18px 40px rgba(15,25,35,0.18);
+    background: linear-gradient(135deg, #0f1923, #267d42);   /* dégradé par défaut, remplacé par le JS */
+    transition: opacity 0.28s ease, transform 0.28s ease;
+  }
+  /* Le gros guillemet décoratif en fond de carte (::before = pseudo-élément). */
+  .card::before {
+    content: "\201C";
+    position: absolute;
+    top: 2px; left: 16px;
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 96px;
+    line-height: 1;
+    color: rgba(255, 255, 255, 0.13);
+    pointer-events: none;
+  }
+  /* z-index: 1 pour que le texte passe DEVANT le guillemet décoratif. */
+  .card-quote, .card-foot { position: relative; z-index: 1; }
+  .card.is-swapping { opacity: 0; transform: translateY(8px); }   /* état "en train de changer" (petit fondu) */
+  .card-quote { font-size: 1.5rem; font-weight: 700; line-height: 1.34; margin: 0; text-shadow: 0 1px 2px rgba(0,0,0,0.18); }
+  .card-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 28px; font-size: 0.82rem; opacity: 0.92; }
+  .card-mark { font-weight: 700; letter-spacing: 0.04em; }
+  .card-num { font-variant-numeric: tabular-nums; }
+
+  /* Les deux boutons d'action. */
+  .actions { display: flex; gap: 12px; margin-top: 22px; flex-wrap: wrap; }
+  .btn {
+    flex: 1 1 auto; min-width: 140px; min-height: 50px;   /* min-height 50px = cible tactile confortable */
+    border-radius: 12px; border: 1.5px solid transparent;
+    font: inherit; font-weight: 700; font-size: 0.98rem; cursor: pointer;
+    transition: transform 0.12s ease, box-shadow 0.2s ease, background 0.2s ease;
+  }
+  .btn-primary { background: var(--accent); color: #fff; box-shadow: 0 6px 16px rgba(38,125,66,0.28); }
+  .btn-primary:hover { background: #1f6a37; transform: translateY(-1px); }
+  .btn-ghost { background: #fff; color: var(--ink); border-color: var(--border); }
+  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+  .btn:focus-visible { outline: 3px solid rgba(38,125,66,0.4); outline-offset: 2px; }   /* contour clavier visible */
+
+  .status { text-align: center; min-height: 20px; margin-top: 14px; font-size: 0.85rem; font-weight: 600; color: var(--accent); }
+  .credit { text-align: center; color: var(--muted); font-size: 0.78rem; margin-top: 30px; }
+  .credit a { color: var(--accent); }
+
+  /* Sur petit écran : texte plus petit et boutons sur toute la largeur. */
+  @media (max-width: 480px) {
+    .card-quote { font-size: 1.28rem; }
+    .btn { flex-basis: 100%; }
+  }
+  /* Pour les personnes qui préfèrent moins d'animations : on les coupe. */
+  @media (prefers-reduced-motion: reduce) {
+    .card, .btn { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- STRUCTURE : un en-tête (titre + langue), la carte, les boutons, un statut, un crédit. -->
+<main class="app">
+  <header>
+    <h1 data-i18n="title">Punchline de développeur</h1>
+    <p class="sub" data-i18n="sub">Le truc qu'on dit (ou qu'on pense très fort) en codant.</p>
+    <!-- aria-pressed indique au lecteur d'écran quel bouton de langue est actif. -->
+    <div class="lang-switch" role="group" aria-label="Langue / Language">
+      <button class="lang-btn" data-lang-btn="fr" aria-pressed="true" type="button">FR</button>
+      <button class="lang-btn" data-lang-btn="en" aria-pressed="false" type="button">EN</button>
+    </div>
+  </header>
+
+  <!-- La carte. Le texte (#quote) et le numéro (#num) sont remplis par le JS. -->
+  <figure class="card" id="card">
+    <blockquote class="card-quote" id="quote">Ça marche sur ma machine.</blockquote>
+    <figcaption class="card-foot">
+      <span class="card-mark">&lt;/&gt; dev.punchline</span>
+      <span class="card-num" id="num">#01</span>
+    </figcaption>
+  </figure>
+
+  <div class="actions">
+    <button class="btn btn-primary" id="next" type="button" data-i18n="next">Nouvelle punchline</button>
+    <button class="btn btn-ghost" id="copy" type="button" data-i18n="copy">Copier le texte</button>
+  </div>
+
+  <!-- aria-live="polite" : un lecteur d'écran lit ce message quand il change (ex. "Copié !"). -->
+  <p class="status" id="status" role="status" aria-live="polite"></p>
+
+  <p class="credit" data-i18n="credit">Mini-projet du cours <a href="/apprendre/projets/">Projets appliqués</a> — web-developpeur.com</p>
+</main>
+
+<script>
+// Tout le code est dans une fonction qui s'exécute aussitôt (une "IIFE").
+// Avantage : nos variables restent privées et ne polluent pas le reste de la page.
+(function () {
+  'use strict';   // mode strict : JavaScript signale plus d'erreurs au lieu de les ignorer.
+
+  /* ---------------------------------------------------------------------------
+     1. LES DONNÉES — nos punchlines (en FR et EN) et la liste de dégradés.
+     --------------------------------------------------------------------------- */
+  var QUOTES = {
+    fr: [
+      "Ça marche sur ma machine.",
+      "Je ne suis pas bloqué, je réfléchis stratégiquement.",
+      "Ce n'est pas un bug, c'est une fonctionnalité non documentée.",
+      "git commit -m « fix » (pour la 14e fois).",
+      "// TODO : refactorer un jour.",
+      "J'ai mis 4 heures à automatiser une tâche de 5 minutes. Aucun regret.",
+      "Ce n'est pas moi, c'est le cache.",
+      "Le déploiement du vendredi : une histoire d'amour et de courage.",
+      "Mon code est auto-documenté. Je n'ai juste pas eu le temps de le lire.",
+      "Je teste en production, comme un grand.",
+      "Tout est prioritaire, donc rien ne l'est.",
+      "Le projet est fini à 90 %. Il reste les 90 % les plus durs.",
+      "rm -rf node_modules && npm install : la prière du désespoir.",
+      "Ça compile ! On verra le reste en prod.",
+      "Un dev qui dit « c'est presque fini » parle en années-lumière.",
+      "Le meilleur code est celui que je n'ai pas eu à écrire."
+    ],
+    en: [
+      "It works on my machine.",
+      "I'm not stuck, I'm strategically rethinking.",
+      "It's not a bug, it's an undocumented feature.",
+      "git commit -m \"fix\" (for the 14th time).",
+      "// TODO: refactor someday.",
+      "Spent 4 hours automating a 5-minute task. No regrets.",
+      "It's not me, it's the cache.",
+      "Friday deploys: a tale of love and courage.",
+      "My code is self-documenting. I just haven't had time to read it.",
+      "I test in production, like a grown-up.",
+      "Everything is top priority, so nothing is.",
+      "The project is 90% done. Only the hard 90% left.",
+      "rm -rf node_modules && npm install: the desperation prayer.",
+      "It compiles! We'll sort out the rest in prod.",
+      "A dev saying \"almost done\" is speaking in light-years.",
+      "The best code is the code I didn't have to write."
+    ]
+  };
+
+  // Dégradés CHOISIS, tous assez sombres pour que le texte blanc reste lisible.
+  // (On évite des couleurs au hasard, qui tomberaient parfois sur du clair illisible.)
+  var GRADIENTS = [
+    ['#0f1923', '#267d42'], ['#1a1a2e', '#16213e'], ['#2d1b4e', '#5b2a86'], ['#0b3d2e', '#1e6f5c'],
+    ['#3a1c40', '#7d2d52'], ['#102a43', '#334e68'], ['#241023', '#5c1a4b'], ['#0d3b3b', '#1f6f6f']
+  ];
+
+  // Les textes de l'interface (boutons, messages), eux aussi traduits.
+  var UI = {
+    fr: {
+      title: "Punchline de développeur",
+      sub: "Le truc qu'on dit (ou qu'on pense très fort) en codant.",
+      next: "Nouvelle punchline",
+      copy: "Copier le texte",
+      credit: 'Mini-projet du cours <a href="/apprendre/projets/">Projets appliqués</a> — web-developpeur.com',
+      copied: "Copié dans le presse-papier !",
+      copyfail: "Copie impossible — sélectionnez le texte à la main."
+    },
+    en: {
+      title: "Developer punchline",
+      sub: "The thing you say (or think very loudly) while coding.",
+      next: "New punchline",
+      copy: "Copy text",
+      credit: 'A mini-project from the <a href="/apprendre/projets/">Applied projects</a> course — web-developpeur.com',
+      copied: "Copied to clipboard!",
+      copyfail: "Couldn't copy — please select the text manually."
+    }
+  };
+
+  /* ---------------------------------------------------------------------------
+     2. LES ÉLÉMENTS DE LA PAGE — on les récupère une fois pour toutes.
+     --------------------------------------------------------------------------- */
+  var card = document.getElementById('card');
+  var quoteEl = document.getElementById('quote');
+  var numEl = document.getElementById('num');
+  var statusEl = document.getElementById('status');
+  var nextBtn = document.getElementById('next');
+  var copyBtn = document.getElementById('copy');
+
+  /* ---------------------------------------------------------------------------
+     3. L'ÉTAT — ce qui peut changer : la langue et la punchline affichée.
+     --------------------------------------------------------------------------- */
+  var lang = 'fr';
+  var index = 0;   // position de la punchline affichée dans le tableau
+  // On relit la langue choisie la dernière fois (si elle existe).
+  try { lang = localStorage.getItem('punchline-lang') || 'fr'; } catch (e) {}
+  if (lang !== 'fr' && lang !== 'en') lang = 'fr';   // garde-fou : valeur inattendue -> on repart sur 'fr'
+  var urlLang = new URLSearchParams(location.search).get('lang');   // the lesson page passes its language
+  if (urlLang === 'fr' || urlLang === 'en') lang = urlLang;
+
+  /* ---------------------------------------------------------------------------
+     4. L'AFFICHAGE — mettre la bonne punchline et le bon dégradé sur la carte.
+     --------------------------------------------------------------------------- */
+  function pad(n) { return (n < 10 ? '0' : '') + n; }   // 7 -> "07", pour un joli "#07"
+
+  function render(animate) {
+    var text = QUOTES[lang][index];
+    var g = GRADIENTS[index % GRADIENTS.length];   // % : on boucle sur les dégradés si plus de phrases que de dégradés
+
+    function apply() {
+      // textContent (et NON innerHTML) : le texte est inséré comme du texte,
+      // jamais interprété comme du HTML. C'est ce qui évite les failles d'injection.
+      quoteEl.textContent = text;
+      numEl.textContent = '#' + pad(index + 1);
+      card.style.background = 'linear-gradient(135deg, ' + g[0] + ', ' + g[1] + ')';
+    }
+
+    // Petit fondu au changement, sauf si la personne préfère moins d'animations.
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (animate && !reduce) {
+      card.classList.add('is-swapping');
+      setTimeout(function () { apply(); card.classList.remove('is-swapping'); }, 200);
+    } else {
+      apply();
+    }
+  }
+
+  /* ---------------------------------------------------------------------------
+     5. LES ACTIONS — changer de langue, tirer une punchline, copier.
+     --------------------------------------------------------------------------- */
+  function setLang(next) {
+    lang = next;
+    try { localStorage.setItem('punchline-lang', lang); } catch (e) {}
+    document.documentElement.lang = lang;   // met à jour l'attribut lang de la page
+
+    // On traduit chaque élément marqué data-i18n avec le texte correspondant.
+    var t = UI[lang];
+    document.querySelectorAll('[data-i18n]').forEach(function (el) {
+      var key = el.getAttribute('data-i18n');
+      if (!t[key]) return;
+      // 'credit' contient un lien <a>, donc innerHTML ; ici le texte vient de NOUS, pas de l'utilisateur.
+      if (key === 'credit') el.innerHTML = t[key];
+      else el.textContent = t[key];
+    });
+
+    // On met à jour le bouton de langue actif (pour l'œil et pour le lecteur d'écran).
+    document.querySelectorAll('[data-lang-btn]').forEach(function (b) {
+      b.setAttribute('aria-pressed', b.getAttribute('data-lang-btn') === lang ? 'true' : 'false');
+    });
+
+    statusEl.textContent = '';
+    render(false);
+  }
+
+  function nextQuote() {
+    var n = QUOTES[lang].length;
+    // On tire au hasard, mais on évite de retomber sur la même phrase qu'à l'instant.
+    var i = index;
+    while (i === index && n > 1) { i = Math.floor(Math.random() * n); }
+    index = i;
+    statusEl.textContent = '';
+    render(true);
+  }
+
+  function copyText() {
+    var text = QUOTES[lang][index];
+    var done = function (ok) { statusEl.textContent = ok ? UI[lang].copied : UI[lang].copyfail; };
+
+    // Méthode moderne (presse-papier). Si le navigateur ne la connaît pas, on bascule sur la méthode B.
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
+    } else {
+      // Méthode B (anciens navigateurs) : on copie depuis un champ texte temporaire.
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        document.execCommand('copy'); document.body.removeChild(ta);
+        done(true);
+      } catch (e) { done(false); }
+    }
+  }
+
+  /* ---------------------------------------------------------------------------
+     6. LE DÉMARRAGE — on branche les boutons, puis on affiche la 1re carte.
+     --------------------------------------------------------------------------- */
+  nextBtn.addEventListener('click', nextQuote);
+  copyBtn.addEventListener('click', copyText);
+  document.querySelectorAll('[data-lang-btn]').forEach(function (b) {
+    b.addEventListener('click', function () { setLang(b.getAttribute('data-lang-btn')); });
+  });
+
+  setLang(lang);   // applique la langue (et déclenche le premier affichage)
+})();
+</script>
+</body>
+</html>
